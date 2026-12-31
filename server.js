@@ -79,7 +79,7 @@ app.get("/api/health", async (req, res) => {
 
         res.json({
             status: "success",
-            message: "ShopSphere API and database are running."
+            message: "Elora API and database are running."
         });
     } catch (error) {
         console.error(error);
@@ -474,8 +474,8 @@ app.get("*", (req, res) => {
     res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT) || 5000;
 
-app.listen(PORT, () => {
-    console.log(`ShopSphere running on port ${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Elora server running on port ${PORT}`);
 });
