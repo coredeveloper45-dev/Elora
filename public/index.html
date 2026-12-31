@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="description"
+          content="Elora - Discover products, explore collections and shop online.">
+
+    <title>Elora | A Little Elegance in Every Find</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet">
+
+    <link rel="stylesheet" href="style.css">
+    <script src="app.js" defer></script>
+</head>
+
+<body>
+
+<header class="navbar">
+    <a href="#home" class="logo">Elora<span>.</span></a>
+
+    <nav>
+    <a href="#home">Home</a>
+    <a href="#products">Products</a>
+    <a href="#orders">My Orders</a>
+    <a href="#about">About</a>
+    <a href="#login" id="loginNav">Login</a>
+    <a href="#register" id="registerNav">Register</a>
+    <a href="#" id="logoutNav" hidden>Logout</a>
+</nav>
+
+    <a href="#cart" class="cart-link">
+        <span>🛒</span> Cart
+        <span id="cartCount" class="cart-count">0</span>
+    </a>
+</header>
+
+<main id="app">
+
+    <section class="hero" id="home">
+        <div class="hero-content">
+            <span class="eyebrow">YOUR EVERYDAY SHOPPING DESTINATION</span>
+
+            <h1>Discover products.<br>
+                <span>Love every purchase.</span>
+            </h1>
+
+            <p>
+                Explore our collection of everyday essentials,
+                technology, fashion and accessories.
+            </p>
+
+            <a href="#products" class="primary-btn">
+                Explore Products →
+            </a>
+        </div>
+
+        <div class="hero-image">
+            <img
+                src="https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=900&auto=format&fit=crop&q=75"
+                alt="Modern shopping store"
+                fetchpriority="high">
+        </div>
+    </section>
+
+    <section class="benefits">
+        <div>📦 <span>Easy Shopping</span></div>
+        <div>✨ <span>Quality Products</span></div>
+        <div>🔒 <span>Simple Checkout</span></div>
+    </section>
+
+    <section class="products-section" id="products">
+        <div class="section-heading">
+            <div>
+                <span class="eyebrow">OUR COLLECTION</span>
+                <h2>Explore Products</h2>
+                <p>Find something you'll love.</p>
+            </div>
+        </div>
+
+        <div class="filter-bar">
+            <input
+                type="search"
+                id="searchInput"
+                placeholder="Search products..."
+                aria-label="Search products">
+
+            <select id="categoryFilter" aria-label="Filter by category">
+                <option value="all">All Categories</option>
+                <option value="Electronics">Electronics</option>
+                <option value="Fashion">Fashion</option>
+                <option value="Accessories">Accessories</option>
+                <option value="Home">Home</option>
+            </select>
+        </div>
+
+        <div id="productGrid" class="product-grid">
+            <p class="message">Loading products...</p>
+        </div>
+    </section>
+
+    <section class="about-section" id="about">
+        <span class="eyebrow">ABOUT ELORA</span>
+        <h2>A simpler way to discover what you need.</h2>
+        <p>
+            Elora is a demonstration e-commerce application
+            designed to make product discovery and online shopping
+            simple and convenient.
+        </p>
+    </section>
+
+</main>
+
+<footer>
+    <a href="#home" class="logo">Elora</span></a>
+    <p>© 2027 Elora. Built as a web development capstone project.</p>
+</footer>
+
+</body>
+</html>
