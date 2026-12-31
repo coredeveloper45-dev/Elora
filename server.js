@@ -2,7 +2,7 @@
 require("dotenv").config();
 
 const express = require("express");
-const mysql = require("mysql2/promise");
+const { Pool } = require("pg");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -15,19 +15,18 @@ app.use(cookieParser());
 app.use(express.static(path.join(__dirname, "public")));
 
 if (!process.env.JWT_SECRET) {
-    throw new Error("JWT_SECRET is missing from .env");
+    throw new Error("JWT_SECRET is missing.");
 }
 
-const pool = mysql.createPool({
-    host: process.env.DB_HOST,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME,
-    port: Number(process.env.DB_PORT) || 3306,
-    waitForConnections: true,
-    connectionLimit: 10,
-    queueLimit: 0,
-    allowPublicKeyRetrieval: true
+if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL is missing.");
+}
+
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: process.env.NODE_ENV === "production"
+        ? { rejectUnauthorized: false }
+        : false
 });
 
 const cookieOptions = {
@@ -109,12 +108,12 @@ app.post("/api/auth/register", async (req, res) => {
 
         const normalizedEmail = email.trim().toLowerCase();
 
-        const [existingUsers] = await pool.query(
-            "SELECT id FROM users WHERE email = ?",
+        const existingUsers = await pool.query(
+            "SELECT id FROM users WHERE email = $1",
             [normalizedEmail]
         );
 
-        if (existingUsers.length > 0) {
+        if (existingUsers.rows.length > 0) {
             return res.status(409).json({
                 message: "An account with this email already exists."
             });
@@ -122,14 +121,15 @@ app.post("/api/auth/register", async (req, res) => {
 
         const hashedPassword = await bcrypt.hash(password, 12);
 
-        const [result] = await pool.query(
+        const result = await pool.query(
             `INSERT INTO users (full_name, email, password)
-             VALUES (?, ?, ?)`,
+             VALUES ($1, $2, $3)
+             RETURNING id`,
             [fullName.trim(), normalizedEmail, hashedPassword]
         );
 
         const user = {
-            id: result.insertId,
+            id: result.rows[0].id,
             full_name: fullName.trim(),
             email: normalizedEmail
         };
@@ -149,7 +149,7 @@ app.post("/api/auth/register", async (req, res) => {
     } catch (error) {
         console.error(error);
 
-        if (error.code === "ER_DUP_ENTRY") {
+        if (error.code === "23505") {
             return res.status(409).json({
                 message: "This email is already registered."
             });
@@ -177,18 +177,19 @@ app.post("/api/auth/login", async (req, res) => {
             });
         }
 
-        const [users] = await pool.query(
-            "SELECT * FROM users WHERE email = ?",
+        const result = await pool.query(
+            "SELECT * FROM users WHERE email = $1",
             [email.trim().toLowerCase()]
         );
 
-        if (users.length === 0) {
+        if (result.rows.length === 0) {
             return res.status(401).json({
                 message: "Invalid email or password."
             });
         }
 
-        const user = users[0];
+        const user = result.rows[0];
+
         const passwordMatches = await bcrypt.compare(
             password,
             user.password
@@ -244,11 +245,11 @@ app.post("/api/auth/logout", (req, res) => {
 // Get all products
 app.get("/api/products", async (req, res) => {
     try {
-        const [products] = await pool.query(
+        const result = await pool.query(
             "SELECT * FROM products ORDER BY id DESC"
         );
 
-        res.json(products);
+        res.json(result.rows);
     } catch (error) {
         console.error(error);
         res.status(500).json({
@@ -268,18 +269,18 @@ app.get("/api/products/:id", async (req, res) => {
             });
         }
 
-        const [products] = await pool.query(
-            "SELECT * FROM products WHERE id = ?",
+        const result = await pool.query(
+            "SELECT * FROM products WHERE id = $1",
             [productId]
         );
 
-        if (products.length === 0) {
+        if (result.rows.length === 0) {
             return res.status(404).json({
                 message: "Product not found."
             });
         }
 
-        res.json(products[0]);
+        res.json(result.rows[0]);
     } catch (error) {
         console.error(error);
         res.status(500).json({
@@ -303,11 +304,11 @@ app.post("/api/orders", authenticate, async (req, res) => {
         });
     }
 
-    let connection;
+    let client;
 
     try {
-        connection = await pool.getConnection();
-        await connection.beginTransaction();
+        client = await pool.connect();
+        await client.query("BEGIN");
 
         let total = 0;
         const checkedItems = [];
@@ -326,19 +327,19 @@ app.post("/api/orders", authenticate, async (req, res) => {
                 throw new Error("Invalid order item.");
             }
 
-            const [products] = await connection.query(
+            const result = await client.query(
                 `SELECT id, price, stock
                  FROM products
-                 WHERE id = ?
+                 WHERE id = $1
                  FOR UPDATE`,
                 [productId]
             );
 
-            if (products.length === 0) {
+            if (result.rows.length === 0) {
                 throw new Error("A selected product is unavailable.");
             }
 
-            const product = products[0];
+            const product = result.rows[0];
 
             if (product.stock < quantity) {
                 throw new Error("Insufficient stock for a selected product.");
@@ -354,10 +355,11 @@ app.post("/api/orders", authenticate, async (req, res) => {
             });
         }
 
-        const [orderResult] = await connection.query(
+        const orderResult = await client.query(
             `INSERT INTO orders
              (user_id, customer_name, email, address, total)
-             VALUES (?, ?, ?, ?, ?)`,
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id`,
             [
                 req.user.id,
                 req.user.fullName,
@@ -367,23 +369,23 @@ app.post("/api/orders", authenticate, async (req, res) => {
             ]
         );
 
-        const orderId = orderResult.insertId;
+        const orderId = orderResult.rows[0].id;
 
         for (const item of checkedItems) {
-            await connection.query(
+            await client.query(
                 `INSERT INTO order_items
                  (order_id, product_id, quantity, price)
-                 VALUES (?, ?, ?, ?)`,
+                 VALUES ($1, $2, $3, $4)`,
                 [orderId, item.productId, item.quantity, item.price]
             );
 
-            await connection.query(
-                "UPDATE products SET stock = stock - ? WHERE id = ?",
+            await client.query(
+                "UPDATE products SET stock = stock - $1 WHERE id = $2",
                 [item.quantity, item.productId]
             );
         }
 
-        await connection.commit();
+        await client.query("COMMIT");
 
         res.status(201).json({
             message: "Your order has been placed successfully!",
@@ -391,8 +393,8 @@ app.post("/api/orders", authenticate, async (req, res) => {
             total
         });
     } catch (error) {
-        if (connection) {
-            await connection.rollback();
+        if (client) {
+            await client.query("ROLLBACK");
         }
 
         console.error(error);
@@ -401,8 +403,8 @@ app.post("/api/orders", authenticate, async (req, res) => {
             message: error.message || "Unable to place your order."
         });
     } finally {
-        if (connection) {
-            connection.release();
+        if (client) {
+            client.release();
         }
     }
 });
@@ -410,31 +412,31 @@ app.post("/api/orders", authenticate, async (req, res) => {
 // Get only the logged-in customer's orders
 app.get("/api/orders", authenticate, async (req, res) => {
     try {
-        const [orders] = await pool.query(
+        const result = await pool.query(
             `SELECT
-                o.id AS orderId,
-                o.customer_name AS customerName,
+                o.id AS "orderId",
+                o.customer_name AS "customerName",
                 o.email,
                 o.address,
                 o.total,
                 o.status,
-                o.created_at AS createdAt,
-                oi.product_id AS productId,
-                p.name AS productName,
-                p.image AS productImage,
+                o.created_at AS "createdAt",
+                oi.product_id AS "productId",
+                p.name AS "productName",
+                p.image AS "productImage",
                 oi.quantity,
                 oi.price
              FROM orders o
              LEFT JOIN order_items oi ON o.id = oi.order_id
              LEFT JOIN products p ON oi.product_id = p.id
-             WHERE o.user_id = ?
+             WHERE o.user_id = $1
              ORDER BY o.id DESC`,
             [req.user.id]
         );
 
         const orderMap = {};
 
-        orders.forEach(row => {
+        result.rows.forEach(row => {
             if (!orderMap[row.orderId]) {
                 orderMap[row.orderId] = {
                     orderId: row.orderId,
